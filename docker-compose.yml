@@ -1,0 +1,58 @@
+services:
+  # Zookeeper
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  # Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_HOST://kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  # MongoDB
+  mongodb-consumer:
+    image: mongo:latest
+    ports:
+      - "27019:27019"
+    volumes:
+      - mongodb_consumer_data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: kafka_consumer_db
+    command: mongod --port 27019
+
+  # Python Consumer
+  python-consumer:
+    build: .
+    depends_on:
+      - kafka
+      - mongodb-consumer
+    environment:
+      - MONGO_URI=mongodb://mongodb-consumer:27019/
+      - MONGO_DATABASE=kafka_consumer_db
+      - MONGO_COLLECTION=messages
+      - KAFKA_BROKERS=kafka:9093
+      - KAFKA_TOPIC=messages
+      - KAFKA_GROUP_ID=message-consumer-group
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  mongodb_consumer_data:
